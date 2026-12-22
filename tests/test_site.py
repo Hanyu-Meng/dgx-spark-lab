@@ -1,4 +1,5 @@
 """内容覆盖率、静态资源与来源约束。"""
+from collections import Counter
 from datetime import date
 import json
 from pathlib import Path
@@ -61,6 +62,26 @@ class Site(unittest.TestCase):
             self.assertRegex(r["lines"], r"^L[1-9]\d*-L[1-9]\d*$")
             lo, hi = map(int, re.findall(r"\d+", r["lines"]))
             self.assertLess(lo, hi)
+
+    def test_verified_steps_are_separate(self):
+        app = (monitor.ROOT / "app.js").read_text(encoding="utf-8")
+        keys = re.search(r"const starter=\[(.*?)\]", app).group(1)
+        starter = set(re.findall(r"'([a-z0-9-]+)'", keys))
+        checked = {t["key"]: t["practice"] for t in self.notes if "practice" in t}
+        self.assertEqual(set(checked), {t["key"] for t in self.notes if t.get("lab")})
+        self.assertEqual(checked.pop("ollama")["stage"], "supplement")
+        for intro, expected in [
+            (True, {"partial": 4, "checked": 5}),
+            (False, {"pass": 2, "partial": 5, "checked": 5, "pending": 23}),
+        ]:
+            states = Counter(p["stage"] for k, p in checked.items() if (k in starter) == intro)
+            self.assertEqual(states, expected)
+        for entry in checked.values():
+            self.assertEqual(set(entry), {"date", "stage", "summary", "next"})
+            date.fromisoformat(entry["date"])
+            self.assertTrue(entry["summary"].strip() and entry["next"].strip())
+            for value in (entry["summary"], entry["next"]):
+                self.assertNotRegex(value, r"https?://|/Users/|/home/|(?:\d+\.){3}\d+|\.log\b|@")
 
     def test_static_files(self):
         allowed = {"/" + p.name for p in monitor.ROOT.iterdir()
