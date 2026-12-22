@@ -1,0 +1,15 @@
+.DS_Store
+**/__pycache__/
+*.py[cod]
+*.log
+*.local
+.env*
+*.sqlite*
+*.db
+*.bak
+spark-lab*.json
+.private/
+dist/
+.test/
+.venv/
+node_modules/

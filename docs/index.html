@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; connect-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <title>DGX Spark Lab · 个人开发实验室</title>
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="lessons.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <aside id="side">
+    <a class="brand" href="#home"><img alt="" width="38" height="38" src="mark.svg">Spark Lab</a>
+    <nav id="nav" aria-label="主导航"></nav>
+    <div id="utility"></div>
+  </aside>
+  <div id="shade" hidden></div>
+  <main>
+    <header id="heading"></header>
+    <div id="screen"></div>
+    <footer id="foot"></footer>
+  </main>
+  <dialog id="modal" aria-labelledby="popupTitle"><div id="sheet"></div></dialog>
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+  <input id="restore" type="file" accept="application/json,.json" hidden>
+  <noscript>请在浏览器中启用 JavaScript，查看手册和本地监控。</noscript>
+</body></html>
