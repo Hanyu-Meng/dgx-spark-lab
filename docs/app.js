@@ -40,6 +40,10 @@ const topics=window.LAB_LESSONS, byKey=new Map(topics.map(t=>[t.key,t]));
 const primary=topics.filter(t=>t.kind==='主教程');
 const single=primary.filter(t=>t.system==='单台 Spark 可参考');
 const starter=['playbook-dgx-dashboard','playbook-open-webui','ollama','playbook-vscode','playbook-cli-coding-agent','playbook-rag-ai-workbench','playbook-txt2kg','playbook-vllm','playbook-live-vlm-webui','playbook-pytorch-fine-tune'];
+const reviewed=single.filter(t=>t.review?.answer&&t.review?.question&&t.review?.lines&&t.lab?.check);
+const labs=topics.filter(t=>t.lab);
+const advanced=single.filter(t=>t.lab&&!starter.includes(t.key));
+const reviewDate=reviewed.map(t=>t.review.date).sort().at(-1);
 const navs={home:['总览','home'],monitor:['运行监控','pulse'],lessons:['学习中心','book'],roadmap:['学习路线','route'],caps:['能力清单','boxes'],models:['模型库','cube'],logs:['实验记录','flask']};
 const storeKey='dgx-spark-lab:workspace:1';
 const empty=()=>({version:1,progress:{},checks:{},logs:[]});
@@ -114,7 +118,7 @@ function side(){
 }
 function updateSide(){
   document.querySelectorAll('[data-route]').forEach(a=>{if(a.dataset.route===current)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
-  $('foot').innerHTML=`<span>${readOnly?'当前浏览器无法持久保存，请导出备份':'学习与实验记录仅保存在此浏览器'} · ${act('backup','数据与备份','more')}</span>${ext(source,'NVIDIA Playbooks · 2026.12.18')}`;
+  $('foot').innerHTML=`<span>${readOnly?'当前浏览器无法持久保存，请导出备份':'个人进度与实验记录仅保存在此浏览器'} · ${act('backup','数据与备份','more')}</span>${ext(source,'NVIDIA Playbooks · 2026.12.18')}`;
 }
 function header(){
   $('heading').innerHTML=`<div class="titlebar">${act('menu',icon('menu',22),'square menu','aria-label="导航"')}<h1>${current==='home'?'实验室总览':navs[current][0]}</h1></div>
@@ -144,13 +148,32 @@ function shortLesson(t){
   return act('lesson',`${tile(...detail(t))}<span class="grow"><b>${h(t.title)}</b><small>${h(t.group)}${t.lab?'　·　'+t.lab.minutes+' 分钟':''}</small></span>${tag(t)}${icon('right',16)}`,'record',`data-id="${t.key}"`);
 }
 function capRow(c){return act('proof',`${icon(c[2],18)}<span class="grow">${c[1]}</span>${badge(...evidence(c))}`,'record slim',`data-id="${c[0]}"`)}
+const reviewLink=()=>act('reviews','研读清单 '+icon('right',14),'more');
 function progressBox(){
-  const done=count(single),reading=count(single,1),total=single.length,rate=Math.round(done/total*100);
-  return `<section class="panel progress">${head('学习进度',jump('lessons','全部教程'))}
+  const total=single.length,rate=total?Math.round(reviewed.length/total*100):0;
+  return `<section class="panel progress">${head('Codex 学习进度',reviewLink())}
     <div class="progressline">
-      <div class="ring" style="--pct:${done/total*100}%"><div><b>${rate}<small>%</small></b><span>单机教程</span></div></div>
-      <div class="legend">${[['已完成',done,'#20976f'],['学习中',reading,'#72a6e9'],['未开始',total-done-reading,'#dfe5e5']].map(([s,n,c])=>`<div><i style="background:${c}"></i>${s}<b>${n}</b></div>`).join('')}</div>
-    </div><span class="progressnote">已完成 ${done} / ${total} 篇单机参考教程</span></section>`;
+      <div class="ring" style="--pct:${rate}%"><div><b>${rate}<small>%</small></b><span>教程研读</span></div></div>
+      <div class="legend">
+        <div>已研读<b>${reviewed.length} / ${total}</b></div>
+        <div>入门练习<b>${single.filter(t=>t.lab&&starter.includes(t.key)).length} 篇</b></div>
+        <div>专题练习<b>${advanced.length} 篇</b></div>
+      </div>
+    </div>
+    <div class="between personal"><span>你的进度 · 已完成 ${count(single)} / ${total} 篇 · 学习中 ${count(single,1)} 篇</span>${jump('lessons','全部教程')}</div>
+  </section>`;
+}
+function reviews(){
+  const groups=[...new Set(single.map(t=>t.group))];
+  dialog('Codex 研读清单',`
+    <div class="muted">更新于 ${h(reviewDate)} · 单机主教程</div>
+    <p>已研读 ${reviewed.length} / ${single.length} 篇，每篇附有原文、练习、验收标准和场景自测。选择主题查看笔记。</p>
+    <div class="reviewgroups">${groups.map(g=>{
+      const ts=single.filter(t=>t.group===g);
+      return act('group',`<span class="grow">${h(g)}</span><b>${ts.filter(t=>reviewed.includes(t)).length} / ${ts.length}</b>${icon('right',16)}`,'record',`data-id="${h(g)}"`);
+    }).join('')}</div>
+    <p class="check">研读只统计教程笔记。实机验证请看「能力清单」，你的个人学习进度由你自己标记。</p>
+    <div class="actions">${act('group','查看全部单机教程','btn','data-id=""')}${jump('caps','能力清单')}</div>`);
 }
 function hero(){
   return `<section class="hero"><div class="hero-copy"><div class="kicker"><i></i> NVIDIA BLACKWELL</div><h2>DGX Spark</h2><p>GB10 超级芯片<span>·</span>128 GB 统一内存</p>
@@ -267,20 +290,21 @@ async function sample(){
 const options=(pairs,value)=>pairs.map(([v,name])=>`<option value="${h(v)}" ${v===value?'selected':''}>${h(name)}</option>`).join('');
 function lessons(){
   const groups=[...new Set(topics.map(t=>t.group))];
-  return `<div class="filters"><div class="find">${icon('search')}<input id="q" type="search" placeholder="搜索标题、技术词或端口" aria-label="搜索笔记" value="${h(query)}"></div>
-   <select aria-label="教程范围" id="scope">${options([['single','单台 Spark · '+single.length],['primary','主教程 · '+primary.length],['labs','动手练习 · '+starter.length],['all','全部笔记 · '+topics.length]],scope)}</select>
+  return `<div class="between studyintro"><span>Codex 已研读 ${reviewed.length} / ${single.length} 篇单机教程 · 下方记录你的个人进度</span>${reviewLink()}</div>
+   <div class="filters"><div class="find">${icon('search')}<input id="q" type="search" placeholder="搜索标题、技术词或端口" aria-label="搜索笔记" value="${h(query)}"></div>
+   <select aria-label="教程范围" id="scope">${options([['single','单台 Spark · '+single.length],['primary','主教程 · '+primary.length],['advanced','专题练习 · '+advanced.length],['labs','全部练习 · '+labs.length],['all','全部笔记 · '+topics.length]],scope)}</select>
    <select id="subject" aria-label="主题">${options([['','所有主题'],...groups.map(x=>[x,x])],subject)}</select>
-   <select aria-label="进度" id="stage">${options([['','全部进度'],['0','未开始'],['1','学习中'],['2','已完成']],stage)}</select></div>
+   <select aria-label="进度" id="stage">${options([['','个人进度'],['0','未开始'],['1','学习中'],['2','已完成']],stage)}</select></div>
    <div id="results"></div>`;
 }
 function listLessons(){
-  let arr=scope==='single'?single:scope==='primary'?primary:scope==='labs'?starter.map(k=>byKey.get(k)):topics;
-  const total=arr.length,done=count(arr);
+  const arr=scope==='single'?single:scope==='primary'?primary:scope==='advanced'?advanced:scope==='labs'?labs:topics;
+
   const words=query.trim().toLowerCase().split(/\s+/);
-  const list=arr.filter(t=>(!subject||t.group===subject)&&(stage===''||lv(t)===Number(stage))&&words.every(x=>[t.title,t.key,t.method,t.tip,t.system,t.group,t.flags,t.lab?.goal,state.progress[t.key]?.note].join(' ').toLowerCase().includes(x)));
-  $('results').innerHTML=`<div class="between toolbar"><span>找到 ${list.length} 篇 · 当前范围已完成 ${done} / ${total}</span>${act('reset','清除筛选','more')}</div>
+  const list=arr.filter(t=>(!subject||t.group===subject)&&(stage===''||lv(t)===Number(stage))&&words.every(x=>[t.title,t.key,t.method,t.tip,t.system,t.group,t.flags,t.lab?.goal,t.lab?.steps.map(s=>s.title+' '+s.text).join(' '),t.lab?.check,t.review?.question,t.review?.answer,state.progress[t.key]?.note].join(' ').toLowerCase().includes(x)));
+  $('results').innerHTML=`<div class="between toolbar"><span>找到 ${list.length} 篇 · 你已完成 ${count(list)} / ${list.length}</span>${act('reset','清除筛选','more')}</div>
     <div class="cards">${list.slice(0,pageSize).map(t=>`<article class="panel tall"><div class="between"><span class="eyelabel">${h(t.group)}</span>${tag(t)}</div><h3>${h(t.title)}</h3><p>${h(t.method)}</p>
-    <div class="chips">${t.lab?badge(t.lab.minutes+' 分钟练习','green'):''}${t.system!=='单台 Spark 可参考'?badge(t.system,'orange'):''}${t.kind!=='主教程'?badge(t.kind):''}${t.flags.map(x=>badge(x,'orange')).join('')}</div>
+    <div class="chips">${t.lab?badge((starter.includes(t.key)?'入门':'专题')+' · 约 '+t.lab.minutes+' 分钟','green'):''}${t.system!=='单台 Spark 可参考'?badge(t.system,'orange'):''}${t.kind!=='主教程'?badge(t.kind):''}${t.flags.map(x=>badge(x,'orange')).join('')}</div>
     <div class="actions">${act('lesson','查看笔记 '+icon('arrow',15),'more',`data-id="${t.key}"`)}${ext(t.url,'原文')}</div></article>`).join('')}</div>
     ${!list.length?info('这个范围没有匹配项。可以清除筛选，再查找全部笔记。'):''}
     ${list.length>pageSize?act('more','继续显示 · 剩余 '+(list.length-pageSize)+' 篇','btn secondary morebtn'):''}`;
@@ -288,10 +312,12 @@ function listLessons(){
 function codeBlock(code){return `<div class="code"><pre>${h(code)}</pre>${act('copy',icon('copy',16),'square','aria-label="复制命令"')}</div>`}
 function lesson(k){
   const t=byKey.get(k);if(!t)return;
-  const p=state.progress[k],lab=t.lab;
+  const p=state.progress[k],lab=t.lab,r=t.review;
   dialog(t.title,`<div class="chips">${tag(t)}${badge(t.system)}${badge(t.group)}${t.flags.map(f=>badge(f,'orange')).join('')}</div>
     <p>${h(t.method)}</p>${info(h(t.tip),t.flags?.length?'warn':'info')}
-    ${lab?`<h3>动手练习 · ${lab.minutes} 分钟</h3><p>${h(lab.goal)}</p><ol class="steps">${lab.steps.map(s=>`<li><b>${h(s.title)}</b><p>${h(s.text)}</p>${s.code?codeBlock(s.code):''}</li>`).join('')}</ol><p class="check"><b>完成标准</b>　${h(lab.check)}</p>`:''}
+    ${r?`<section class="quiz"><div class="muted">Codex 场景自测 · ${h(r.date)}</div><h3>${h(r.question)}</h3>
+    <details><summary>查看参考答案</summary><p>${h(r.answer)}</p>${ext(t.url.split('#')[0]+'#'+r.lines,'对照 NVIDIA 原文')}</details></section>`:''}
+    ${lab?`<h3>${starter.includes(k)?'入门练习':'专题练习'} · 约 ${lab.minutes} 分钟</h3><p>${h(lab.goal)}</p><ol class="steps">${lab.steps.map(s=>`<li><b>${h(s.title)}</b><p>${h(s.text)}</p>${s.code?codeBlock(s.code):''}</li>`).join('')}</ol><p class="check"><b>完成标准</b>　${h(lab.check)}</p>`:''}
     <div class="chips links">${ext(t.url,'NVIDIA 原文段落')}${t.paths.map(f=>ext(source+encodeURIComponent(f),h(f))).join('')}</div>
     <form id="study" data-id="${k}"><label>个人笔记<textarea name="note" maxlength="2000" rows="3" placeholder="记录关键步骤和待验证的问题">${h(p?.note)}</textarea></label>
     <div class="actions"><button class="btn" name="level" value="2">${icon('check',16)}${lv(t)===2?'保存完成记录':'标记完成'}</button>
@@ -373,6 +399,7 @@ document.addEventListener('keydown',e=>{
  if(e.key==='Escape')hideNav();
 });
 document.addEventListener('click',async e=>{
+ if(e.target.closest('.personal a')){clearFilters();scope='single'}
  if(e.target===$('shade')||e.target.closest('#side a'))hideNav();
  if(e.target===$('modal')){const r=$('modal').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeModal()}
  const target=e.target.closest('[data-act]');if(!target)return;
@@ -383,6 +410,12 @@ document.addEventListener('click',async e=>{
  case 'connect':dialog('连接本地监控',connectHelp(),true);break;
  case 'connection':if(isLocal){location.hash='monitor';if(!pending)sample()}else dialog('公开版与本地版',connectHelp(),true);break;
  case 'refresh':if(!pending){target.disabled=true;await sample();toast('已重新读取，15 秒内复用最近采样')}break;
+ case 'reviews':reviews();break;
+ case 'group':
+   closeModal();clearFilters();scope='single';subject=id;
+   if(current==='lessons'){render();window.scrollTo(0,0);$('subject').focus()}
+   else location.hash='lessons';
+   break;
  case 'lesson':lesson(id);break;
  case 'proof':proof(id);break;
  case 'uncheck':if(confirm('撤销这条手动验证记录？')){delete state.checks[id];closeModal();save('已撤销验证')}break;

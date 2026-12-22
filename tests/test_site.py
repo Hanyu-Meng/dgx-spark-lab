@@ -1,4 +1,5 @@
 """内容覆盖率、静态资源与来源约束。"""
+from datetime import date
 import json
 from pathlib import Path
 import re
@@ -33,11 +34,33 @@ class Site(unittest.TestCase):
         app = (monitor.ROOT / "app.js").read_text(encoding="utf-8")
         keys = re.search(r"const starter=\[(.*?)\]", app).group(1)
         labs = {n["key"]: n["lab"] for n in self.notes if n.get("lab")}
-        self.assertEqual(set(re.findall(r"'([a-z0-9-]+)'", keys)), set(labs))
-        self.assertEqual(len(labs), 10)
+        starters = set(re.findall(r"'([a-z0-9-]+)'", keys))
+        single = {t["key"] for t in self.notes
+                  if t["kind"] == "主教程" and t["system"] == "单台 Spark 可参考"}
+        self.assertEqual(len(starters), 10)
+        self.assertEqual(starters - single, {"ollama"})
+        self.assertEqual(set(labs), single | {"ollama"})
+        self.assertEqual(len(set(labs) - starters), 35)
         for lab in labs.values():
             self.assertTrue(lab["goal"] and lab["check"])
             self.assertGreaterEqual(len(lab["steps"]), 3)
+            for step in lab["steps"]:
+                self.assertTrue(step["title"] and step["text"])
+
+    def test_reviews(self):
+        reviews = [t for t in self.notes if t.get("review")]
+        single = [t for t in self.notes
+                  if t["kind"] == "主教程" and t["system"] == "单台 Spark 可参考"]
+        self.assertEqual(reviews, single)
+        self.assertEqual(len({t["review"]["question"] for t in reviews}), 44)
+        self.assertEqual(len({t["group"] for t in reviews}), 6)
+        for t in reviews:
+            r = t["review"]
+            date.fromisoformat(r["date"])
+            self.assertTrue(r["answer"].strip() and r["question"].strip())
+            self.assertRegex(r["lines"], r"^L[1-9]\d*-L[1-9]\d*$")
+            lo, hi = map(int, re.findall(r"\d+", r["lines"]))
+            self.assertLess(lo, hi)
 
     def test_static_files(self):
         allowed = {"/" + p.name for p in monitor.ROOT.iterdir()
